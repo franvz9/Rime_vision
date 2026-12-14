@@ -142,10 +142,10 @@ const COLOR_FIELDS: &[(&str, &str)] = &[
     ("back_color", "背景色"),
     ("text_color", "文字色"),
     ("candidate_text_color", "候选文字"),
-    ("hilited_back_color", "高亮背景"),
+    ("hilited_candidate_back_color", "高亮背景"),
     ("hilited_candidate_text_color", "高亮文字"),
     ("candidate_label_color", "编号色"),
-    ("hilited_candidate_text_color2", "高亮编号色"),
+    ("hilited_candidate_label_color", "高亮编号色"),
 ];
 
 pub struct ThemePage {
@@ -185,6 +185,8 @@ pub struct ThemePage {
     edit_name: Option<Entity<InputState>>,
     edit_author: Option<Entity<InputState>>,
     edit_original: Option<String>, // Some=编辑原名；None=新建复制
+    edit_base_scheme: Option<RimeColorScheme>,
+    edit_initial_colors: Vec<Option<(RimeColor, Hsla)>>,
 }
 
 impl ThemePage {
@@ -208,6 +210,8 @@ impl ThemePage {
             edit_name: None,
             edit_author: None,
             edit_original: None,
+            edit_base_scheme: None,
+            edit_initial_colors: Vec::new(),
             font_face_select: None,
             label_font_select: None,
             comment_font_select: None,
@@ -478,11 +482,35 @@ impl ThemePage {
         cx.notify();
     }
 
+    fn resolve_selected_scheme(
+        current: &Option<String>,
+        schemes: &HashMap<String, RimeColorScheme>,
+        fallback: &str,
+    ) -> Option<String> {
+        if let Some(name) = current {
+            if schemes.contains_key(name) {
+                return Some(name.clone());
+            }
+        }
+        if schemes.contains_key(fallback) {
+            return Some(fallback.to_string());
+        }
+        let mut keys: Vec<&String> = schemes.keys().collect();
+        keys.sort();
+        keys.first().map(|k| (*k).clone())
+    }
+
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match style::get_style_data() {
             Ok(data) => {
                 self.style = data.style.clone();
-                self.selected_scheme = Some(data.selected_light.clone());
+                let (target_schemes, fallback) = if self.active_tab == 1 {
+                    (&data.dark_schemes, data.selected_dark.as_str())
+                } else {
+                    (&data.light_schemes, data.selected_light.as_str())
+                };
+                self.selected_scheme =
+                    Self::resolve_selected_scheme(&self.selected_scheme, target_schemes, fallback);
                 // 合并亮/暗主题名（亮优先）
                 let mut names: Vec<String> = data.light_schemes.keys().cloned().collect();
                 for k in data.dark_schemes.keys() {
@@ -624,13 +652,19 @@ impl ThemePage {
             .cloned()
             .unwrap_or_default();
 
+        let mut initial_colors = Vec::with_capacity(COLOR_FIELDS.len());
         let pickers: Vec<Entity<ColorPickerState>> = COLOR_FIELDS
             .iter()
             .map(|(key, _)| {
-                let color = field_color(&source, key);
-                cx.new(|cx| {
-                    ColorPickerState::new(window, cx).default_value(color_to_hsla(&Some(color)))
-                })
+                let orig = raw_field_color(&source, key);
+                if let Some(color) = orig {
+                    let init_hsla = color_to_hsla(&Some(color));
+                    initial_colors.push(Some((color, init_hsla)));
+                    cx.new(|cx| ColorPickerState::new(window, cx).default_value(init_hsla))
+                } else {
+                    initial_colors.push(None);
+                    cx.new(|cx| ColorPickerState::new(window, cx))
+                }
             })
             .collect();
         let default_name = match (&source_name, copy) {
@@ -652,6 +686,8 @@ impl ThemePage {
         self.edit_name = Some(name_input.clone());
         self.edit_author = Some(author_input.clone());
         self.edit_original = if copy { None } else { source_name.clone() };
+        self.edit_base_scheme = Some(source);
+        self.edit_initial_colors = initial_colors;
 
         let weak = cx.weak_entity();
         let pickers2 = self.edit_color_pickers.clone().unwrap();
@@ -695,16 +731,16 @@ impl ThemePage {
                     let author_input = author_input.clone();
                     let pickers = pickers.clone();
                     move |_, window, cx| {
-                        let _ = weak.update(cx, |this, cx| {
+                        weak.update(cx, |this, cx| {
                             this.submit_scheme_edit(
                                 &name_input,
                                 &author_input,
                                 &pickers,
                                 window,
                                 cx,
-                            );
-                        });
-                        true
+                            )
+                        })
+                        .unwrap_or(true)
                     }
                 }))
                 .overlay_closable(true)
@@ -718,18 +754,22 @@ impl ThemePage {
         pickers: &[Entity<ColorPickerState>],
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let name = name_input.read(cx).value().trim().to_string();
         if name.is_empty() {
             window.push_notification("方案名称不能为空", cx);
-            return;
+            return false;
         }
         let original = self.edit_original.clone().filter(|o| *o != name);
         let mut scheme = self
-            .edit_original
-            .as_ref()
-            .and_then(|n| self.current_schemes().get(n))
-            .cloned()
+            .edit_base_scheme
+            .clone()
+            .or_else(|| {
+                self.edit_original
+                    .as_ref()
+                    .and_then(|n| self.current_schemes().get(n))
+                    .cloned()
+            })
             .unwrap_or_default();
         scheme.name = name.clone();
         scheme.author = author_input.read(cx).value().to_string();
@@ -740,15 +780,26 @@ impl ThemePage {
             let Some(hsla) = picker.read(cx).value() else {
                 continue;
             };
+            // 原方案已有颜色且未改动该选择器时保留原值，避免 HSLA 往返精度漂移及丢 alpha
+            if let Some(Some((orig, init_hsla))) = self.edit_initial_colors.get(i) {
+                if hsla == *init_hsla {
+                    set_field_color(&mut scheme, key, Some(*orig));
+                    continue;
+                }
+            }
             let color = hsla_to_rime_color(hsla);
             set_field_color(&mut scheme, key, Some(color));
         }
+        let is_dark_after = scheme.is_dark();
         if let Err(e) = style::save_color_scheme(name.clone(), scheme, original) {
             window.push_notification(format!("保存配色失败：{}", e), cx);
-            return;
+            return false;
         }
+        self.active_tab = if is_dark_after { 1 } else { 0 };
+        self.selected_scheme = Some(name);
         self.load(window, cx);
         window.push_notification("配色已保存", cx);
+        true
     }
 
     fn toggle_pending(&mut self, cx: &mut Context<Self>) {
@@ -763,19 +814,17 @@ impl ThemePage {
     }
 }
 
-fn field_color(scheme: &RimeColorScheme, key: &str) -> RimeColor {
-    let c = match key {
-        "back_color" => &scheme.back_color,
-        "text_color" => &scheme.text_color,
-        "candidate_text_color" => &scheme.candidate_text_color,
-        "hilited_back_color" => &scheme.hilited_back_color,
-        "hilited_candidate_text_color" | "hilited_candidate_text_color2" => {
-            &scheme.hilited_candidate_text_color
-        }
-        "candidate_label_color" => &scheme.candidate_label_color,
-        _ => &None,
-    };
-    (*c).unwrap_or(RimeColor::new(0xff, 0xff, 0xff, 0xff))
+fn raw_field_color(scheme: &RimeColorScheme, key: &str) -> Option<RimeColor> {
+    match key {
+        "back_color" => scheme.back_color,
+        "text_color" => scheme.text_color,
+        "candidate_text_color" => scheme.candidate_text_color,
+        "hilited_candidate_back_color" => scheme.hilited_candidate_back_color,
+        "hilited_candidate_text_color" => scheme.hilited_candidate_text_color,
+        "candidate_label_color" => scheme.candidate_label_color,
+        "hilited_candidate_label_color" => scheme.hilited_candidate_label_color,
+        _ => None,
+    }
 }
 
 fn set_field_color(scheme: &mut RimeColorScheme, key: &str, color: Option<RimeColor>) {
@@ -783,11 +832,10 @@ fn set_field_color(scheme: &mut RimeColorScheme, key: &str, color: Option<RimeCo
         "back_color" => scheme.back_color = color,
         "text_color" => scheme.text_color = color,
         "candidate_text_color" => scheme.candidate_text_color = color,
-        "hilited_back_color" => scheme.hilited_back_color = color,
-        "hilited_candidate_text_color" | "hilited_candidate_text_color2" => {
-            scheme.hilited_candidate_text_color = color
-        }
+        "hilited_candidate_back_color" => scheme.hilited_candidate_back_color = color,
+        "hilited_candidate_text_color" => scheme.hilited_candidate_text_color = color,
         "candidate_label_color" => scheme.candidate_label_color = color,
+        "hilited_candidate_label_color" => scheme.hilited_candidate_label_color = color,
         _ => {}
     }
 }
@@ -795,7 +843,7 @@ fn set_field_color(scheme: &mut RimeColorScheme, key: &str, color: Option<RimeCo
 fn hsla_to_rime_color(hsla: Hsla) -> RimeColor {
     let rgba: Rgba = hsla.into();
     let to_u8 = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    RimeColor::new(to_u8(rgba.r), to_u8(rgba.g), to_u8(rgba.b), 0xff)
+    RimeColor::new(to_u8(rgba.r), to_u8(rgba.g), to_u8(rgba.b), to_u8(rgba.a))
 }
 
 impl Render for ThemePage {
@@ -820,6 +868,21 @@ impl Render for ThemePage {
                             .label(*label)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.active_tab = ix;
+                                if ix <= 1 {
+                                    let (schemes_map, fallback) = if ix == 1 {
+                                        (&this.data.dark_schemes, this.data.selected_dark.as_str())
+                                    } else {
+                                        (
+                                            &this.data.light_schemes,
+                                            this.data.selected_light.as_str(),
+                                        )
+                                    };
+                                    this.selected_scheme = Self::resolve_selected_scheme(
+                                        &this.selected_scheme,
+                                        schemes_map,
+                                        fallback,
+                                    );
+                                }
                                 cx.notify();
                             }))
                     },
@@ -1292,3 +1355,56 @@ impl Render for ThemePage {
 }
 
 use crate::widgets::deploy_notice;
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        color_to_hsla, hsla_to_rime_color, raw_field_color, set_field_color, COLOR_FIELDS,
+    };
+    use rime_core::rime::color::RimeColor;
+    use rime_core::rime::color_scheme::RimeColorScheme;
+
+    #[test]
+    fn color_fields_map_independently_without_overwriting() {
+        let mut scheme = RimeColorScheme::default();
+        let samples = [
+            RimeColor::new(0x11, 0x22, 0x33, 0xff),
+            RimeColor::new(0x22, 0x33, 0x44, 0xff),
+            RimeColor::new(0x33, 0x44, 0x55, 0xff),
+            RimeColor::new(0x44, 0x55, 0x66, 0xff),
+            RimeColor::new(0xaa, 0x10, 0x20, 0xff), // hilited_candidate_text_color
+            RimeColor::new(0x66, 0x77, 0x88, 0xff),
+            RimeColor::new(0x99, 0x99, 0x99, 0xff), // hilited_candidate_label_color
+        ];
+        assert_eq!(COLOR_FIELDS.len(), samples.len());
+
+        for ((key, _), color) in COLOR_FIELDS.iter().zip(samples.iter()) {
+            set_field_color(&mut scheme, key, Some(*color));
+        }
+
+        for ((key, _), expected) in COLOR_FIELDS.iter().zip(samples.iter()) {
+            assert_eq!(
+                raw_field_color(&scheme, key),
+                Some(*expected),
+                "field {key} should retain its own color"
+            );
+        }
+        assert_eq!(scheme.hilited_candidate_back_color, Some(samples[3]));
+        assert_eq!(scheme.hilited_candidate_text_color, Some(samples[4]));
+        assert_eq!(scheme.hilited_candidate_label_color, Some(samples[6]));
+    }
+
+    #[test]
+    fn color_hsla_roundtrip_preserves_channels_and_alpha() {
+        for sample in [
+            RimeColor::new(0x00, 0x00, 0x00, 0xff),
+            RimeColor::new(0xff, 0xff, 0xff, 0xff),
+            RimeColor::new(0x64, 0x95, 0xed, 0xff),
+            RimeColor::new(0xef, 0xef, 0xef, 0xee),
+        ] {
+            let hsla = color_to_hsla(&Some(sample));
+            let back = hsla_to_rime_color(hsla);
+            assert_eq!(back, sample);
+        }
+    }
+}

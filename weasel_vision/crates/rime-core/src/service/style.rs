@@ -59,17 +59,23 @@ fn fix_decimal_colors(file_path: &std::path::Path) {
             let prefix = format!("{}: ", field);
             if trimmed.starts_with(&prefix) {
                 let value_str = &trimmed[prefix.len()..];
-                // Only convert plain decimal integers (≥ 7 digits to avoid
-                // accidentally touching small legitimate decimal values like 0).
-                if value_str.len() >= 7 && value_str.chars().all(|c| c.is_ascii_digit()) {
+                // COLOR_FIELD_NAMES 中全为颜色字段，纯十进制整数均应转回定长 0x 十六进制：
+                // 0..=0xFFFFFF 补齐 6 位（0xBBGGRR），0x1000000..=0xFFFFFFFF 补齐 8 位（0xAABBGGRR）。
+                if !value_str.is_empty() && value_str.chars().all(|c| c.is_ascii_digit()) {
                     if let Ok(num) = value_str.parse::<u64>() {
-                        let hex = format!("0x{:X}", num);
-                        let indent = &line[..line.len() - trimmed.len()];
-                        new_content.push_str(&format!("{}{}: {}", indent, field, hex));
-                        new_content.push('\n');
-                        changed = true;
-                        matched = true;
-                        break;
+                        if num <= 0xFFFF_FFFF {
+                            let hex = if num <= 0xFF_FFFF {
+                                format!("0x{:06X}", num)
+                            } else {
+                                format!("0x{:08X}", num)
+                            };
+                            let indent = &line[..line.len() - trimmed.len()];
+                            new_content.push_str(&format!("{}{}: {}", indent, field, hex));
+                            new_content.push('\n');
+                            changed = true;
+                            matched = true;
+                            break;
+                        }
                     }
                 }
             }
@@ -516,4 +522,35 @@ pub fn import_color_scheme(file_path: String) -> Result<(), RimeError> {
     }
 
     Err(RimeError::NotFound("No color schemes found in file".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fix_decimal_colors_pads_6_and_8_digit_hex() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("squirrel.custom.yaml");
+        let input = "\
+patch:
+  preset_color_schemes:
+    demo:
+      back_color: 0
+      text_color: 255
+      candidate_text_color: 1026747
+      hilited_candidate_text_color: 135340595
+      hilited_candidate_back_color: 4009754623
+      label_color: '0xCAC9C8'
+";
+        std::fs::write(&path, input).unwrap();
+        fix_decimal_colors(&path);
+        let out = std::fs::read_to_string(&path).unwrap();
+        assert!(out.contains("back_color: 0x000000"));
+        assert!(out.contains("text_color: 0x0000FF"));
+        assert!(out.contains("candidate_text_color: 0x0FAABB"));
+        assert!(out.contains("hilited_candidate_text_color: 0x08112233"));
+        assert!(out.contains("hilited_candidate_back_color: 0xEEFFFFFF"));
+        assert!(out.contains("label_color: '0xCAC9C8'"));
+    }
 }
