@@ -50,7 +50,8 @@ jobs:
       - name: Package dmg
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          [ "$VER" = "$GITHUB_REF_NAME" ] && VER="0.5.0"
+          # 非 tag 触发（workflow_dispatch）时回退读 Cargo.toml 版本号
+          [ "$VER" = "$GITHUB_REF_NAME" ] && VER="$(grep -m1 '^version' weasel_vision/crates/weasel-gpui/Cargo.toml | cut -d '\"' -f2)"
           bash scripts/package-macos-gpui.sh "$VER" ${{ matrix.arch }}
 
       - name: Upload artifact
@@ -99,7 +100,9 @@ jobs:
       - name: Package portable zip
         shell: pwsh
         run: |
-          $ver = if ("$env:GITHUB_REF_NAME" -like "v*") { "$env:GITHUB_REF_NAME".Substring(1) } else { "0.5.0" }
+          # 非 tag 触发（workflow_dispatch）时回退读 Cargo.toml 版本号
+          $cargoVer = (Select-String -Path "weasel_vision/crates/weasel-gpui/Cargo.toml" -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $ver = if ("$env:GITHUB_REF_NAME" -like "v*") { "$env:GITHUB_REF_NAME".Substring(1) } else { "$cargoVer" }
           $bin = "weasel_vision/target/${{ matrix.target }}/release/weasel-gpui.exe"
           if (-not (Test-Path $bin)) { throw "未找到构建产物：$bin" }
           $dst = "weasel_vision/dist/WeaselVision_${ver}_Windows_${{ matrix.arch }}.zip"
