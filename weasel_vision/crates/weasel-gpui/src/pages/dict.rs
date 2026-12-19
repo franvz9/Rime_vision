@@ -59,7 +59,8 @@ pub struct DictPage {
 
 impl DictPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索词条文字或编码…"));
+        let search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索词条文字或编码…"));
         let sort_labels: Vec<String> = SORT_OPTIONS.iter().map(|(_, l)| l.to_string()).collect();
         let sort_select: Entity<SelectState<Vec<String>>> = cx
             .new(|cx| SelectState::new(sort_labels, Some(IndexPath::default().row(0)), window, cx));
@@ -82,19 +83,18 @@ impl DictPage {
             _subs: Vec::new(),
         };
         let input = this.search_input.clone();
-        let search_sub =
-            cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| {
-                if matches!(ev, InputEvent::Change | InputEvent::PressEnter { .. }) {
-                    let next = input.read(cx).value().to_string();
-                    if matches!(ev, InputEvent::Change) && next == this.search {
-                        return;
-                    }
-                    this.search = next;
-                    this.page = 0;
-                    let selected = this.selected.clone();
-                    this.load_entries(selected, cx);
+        let search_sub = cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                let next = input.read(cx).value().to_string();
+                if matches!(ev, InputEvent::Change) && next == this.search {
+                    return;
                 }
-            });
+                this.search = next;
+                this.page = 0;
+                let selected = this.selected.clone();
+                this.load_entries(selected, cx);
+            }
+        });
         let sort_sub = cx.subscribe_in(
             &sort_select.clone(),
             window,
