@@ -51,7 +51,7 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME#v}"
           # 非 tag 触发（workflow_dispatch）时回退读 Cargo.toml 版本号
-          [ "$VER" = "$GITHUB_REF_NAME" ] && VER="$(grep -m1 '^version' weasel_vision/crates/weasel-gpui/Cargo.toml | cut -d '\"' -f2)"
+          [ "$VER" = "$GITHUB_REF_NAME" ] && VER="$(grep -m1 '^version' weasel_vision/crates/weasel-gpui/Cargo.toml | cut -d '"' -f2)"
           bash scripts/package-macos-gpui.sh "$VER" ${{ matrix.arch }}
 
       - name: Upload artifact
