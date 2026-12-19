@@ -245,13 +245,13 @@ impl DictPage {
         let code_input2 = code_input.clone();
         let freq_input2 = freq_input.clone();
         let dict_id2 = dict_id.clone();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let weak = weak.clone();
             let word_input = word_input2.clone();
             let code_input = code_input2.clone();
             let freq_input = freq_input2.clone();
             let dict_id = dict_id2.clone();
-            dialog
+            alert
                 .title("新增词条")
                 .child(
                     v_flex()
@@ -260,6 +260,7 @@ impl DictPage {
                         .child(Input::new(&code_input))
                         .child(Input::new(&freq_input)),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("添加").on_ok({
                     let weak = weak.clone();
                     let word_input = word_input.clone();
@@ -301,7 +302,6 @@ impl DictPage {
                         true
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 
@@ -314,11 +314,11 @@ impl DictPage {
         let weak = cx.weak_entity();
         let threshold_input2 = threshold_input.clone();
         let dict_id2 = dict_id.clone();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let weak = weak.clone();
             let threshold_input = threshold_input2.clone();
             let dict_id = dict_id2.clone();
-            dialog
+            alert
                 .title("批量删除低频词条")
                 .child(
                     v_flex().gap_2().child(
@@ -328,6 +328,7 @@ impl DictPage {
                             .child(Input::new(&threshold_input)),
                     ),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("删除").on_ok({
                     let weak = weak.clone();
                     let threshold_input = threshold_input.clone();
@@ -360,7 +361,6 @@ impl DictPage {
                         true
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 

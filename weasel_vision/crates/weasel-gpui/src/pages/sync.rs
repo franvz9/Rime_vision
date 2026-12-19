@@ -114,10 +114,10 @@ impl SyncPage {
         let dir_input_ok = dir_input.clone();
         let id_input_ok = id_input.clone();
 
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let dir_input = dir_input_c.clone();
             let id_input = id_input_c.clone();
-            dialog
+            alert
                 .title("同步设置")
                 .child(
                     v_flex()
@@ -158,6 +158,7 @@ impl SyncPage {
                                 ),
                         ),
                 )
+                .confirm()
                 .button_props(
                     DialogButtonProps::default()
                         .ok_text("保存")
@@ -186,7 +187,6 @@ impl SyncPage {
                             }
                         }),
                 )
-                .overlay_closable(true)
         });
     }
 

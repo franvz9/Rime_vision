@@ -167,13 +167,13 @@ impl KeybindingPanel {
             "新增快捷键"
         };
 
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let weak = weak.clone();
             let (when_select, accept_input) = (when2.clone(), accept2.clone());
             let (send_select, toggle_select, select_select) =
                 (send2.clone(), toggle2.clone(), select2.clone());
             let ix = ix;
-            dialog
+            alert
                 .title(title)
                 .child(
                     Form::horizontal()
@@ -204,6 +204,7 @@ impl KeybindingPanel {
                                 .child(Select::new(&select_select).w(px(220.))),
                         ),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
                     let weak = weak.clone();
                     let (when_select, accept_input) = (when_select.clone(), accept_input.clone());
@@ -234,7 +235,6 @@ impl KeybindingPanel {
                         true
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 }

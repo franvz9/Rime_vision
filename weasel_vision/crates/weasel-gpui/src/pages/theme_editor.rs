@@ -693,12 +693,12 @@ impl ThemePage {
         let pickers2 = self.edit_color_pickers.clone().unwrap();
         let name_input2 = name_input.clone();
         let author_input2 = author_input.clone();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let weak = weak.clone();
             let pickers = pickers2.clone();
             let name_input = name_input2.clone();
             let author_input = author_input2.clone();
-            dialog
+            alert
                 .title("编辑配色")
                 .child(
                     v_flex()
@@ -725,6 +725,7 @@ impl ThemePage {
                                 )),
                         ),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
                     let weak = weak.clone();
                     let name_input = name_input.clone();
@@ -743,7 +744,6 @@ impl ThemePage {
                         .unwrap_or(true)
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 

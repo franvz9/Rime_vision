@@ -100,7 +100,7 @@ impl BackupPage {
         let note_input = self.note_input.clone();
         self.note_input
             .update(cx, |s, cx| s.set_value("", window, cx));
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let weak = weak.clone();
             let note_input = note_input.clone();
             // 每次重渲染实时读取勾选状态（S3：捕获快照会导致勾选 UI 永不更新）
@@ -112,7 +112,7 @@ impl BackupPage {
                 .upgrade()
                 .map(|e| e.read(cx).full_mode)
                 .unwrap_or(false);
-            dialog
+            alert
                 .title("创建备份")
                 .child(
                     v_flex()
@@ -189,6 +189,7 @@ impl BackupPage {
                                 .child(Input::new(&note_input)),
                         ),
                 )
+                .confirm()
                 .button_props(
                     DialogButtonProps::default().ok_text("创建").on_ok({
                         let weak = weak.clone();
@@ -200,7 +201,6 @@ impl BackupPage {
                         }
                     }),
                 )
-                .overlay_closable(true)
         });
     }
 
@@ -238,7 +238,7 @@ impl BackupPage {
         let weak = cx.weak_entity();
         let files: Vec<String> = detail.files.iter().map(|f| f.name.clone()).collect();
         let backup_id = detail.info.id.clone();
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let weak = weak.clone();
             let files = files.clone();
             // 每次重渲染实时读取勾选状态（S3：快照捕获导致勾选 UI 永不更新）
@@ -252,7 +252,7 @@ impl BackupPage {
                         .collect()
                 })
                 .unwrap_or_default();
-            dialog
+            alert
                 .title(format!("恢复备份 — {}", backup_id))
                 .child(
                     v_flex()
@@ -283,6 +283,7 @@ impl BackupPage {
                             },
                         ))),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("确认恢复").on_ok({
                     let weak = weak.clone();
                     move |_, window, cx| {
@@ -292,7 +293,6 @@ impl BackupPage {
                         true
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 
@@ -331,10 +331,10 @@ impl BackupPage {
         let border = theme.border;
         let accent_bg = theme.accent;
         let accent_fg = theme.accent_foreground;
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, _| {
             let current = current.clone();
             let title = title.clone();
-            dialog
+            alert
                 .title(title)
                 .child(
                     h_flex()
@@ -386,7 +386,6 @@ impl BackupPage {
                         ),
                 )
                 .button_props(DialogButtonProps::default().ok_text("关闭"))
-                .overlay_closable(true)
         });
     }
 

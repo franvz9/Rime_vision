@@ -159,8 +159,8 @@ impl PunctPanel {
         } else {
             "新增标点"
         };
-        window.open_dialog(cx, move |dialog, _, _| {
-            dialog
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            alert
                 .title(title)
                 .child(
                     v_flex()
@@ -197,6 +197,7 @@ impl PunctPanel {
                                 .child(Input::new(&value_input)),
                         ),
                 )
+                .confirm()
                 .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
                     let weak = weak.clone();
                     let key_input = key_input.clone();
@@ -260,7 +261,6 @@ impl PunctPanel {
                         true
                     }
                 }))
-                .overlay_closable(true)
         });
     }
 }
