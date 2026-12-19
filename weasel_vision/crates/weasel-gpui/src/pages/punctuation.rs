@@ -198,69 +198,74 @@ impl PunctPanel {
                         ),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
-                    let weak = weak.clone();
-                    let key_input = key_input.clone();
-                    let value_input = value_input.clone();
-                    let editing_key = editing_key.clone();
-                    move |_, _, cx| {
-                        let key = key_input.read(cx).value().to_string();
-                        let value = value_input.read(cx).value().to_string();
-                        let is_half = is_half;
-                        let editing_key = editing_key.clone();
-                        let _ = weak.update(
-                            cx,
-                            |this: &mut PunctPanel, cx: &mut Context<PunctPanel>| {
-                                let kind = this.edit_kind.get();
-                                if key.is_empty() {
-                                    return;
-                                }
-                                let rule = match kind {
-                                    1 => PunctRule {
-                                        key: key.clone(),
-                                        commit: String::new(),
-                                        pair: value
-                                            .split(',')
-                                            .map(|s| s.trim().to_string())
-                                            .filter(|s| !s.is_empty())
-                                            .collect(),
-                                        list: Vec::new(),
-                                    },
-                                    2 => PunctRule {
-                                        key: key.clone(),
-                                        commit: String::new(),
-                                        pair: Vec::new(),
-                                        list: value
-                                            .split(',')
-                                            .map(|s| s.trim().to_string())
-                                            .filter(|s| !s.is_empty())
-                                            .collect(),
-                                    },
-                                    _ => PunctRule {
-                                        key: key.clone(),
-                                        commit: value,
-                                        pair: Vec::new(),
-                                        list: Vec::new(),
-                                    },
-                                };
-                                // 编辑时若改了键名，先移除旧规则
-                                if let Some(old) = &editing_key {
-                                    if old != &key {
-                                        if is_half {
-                                            this.half.retain(|r| &r.key != old);
-                                        } else {
-                                            this.full.retain(|r| &r.key != old);
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("保存")
+                        .on_ok({
+                            let weak = weak.clone();
+                            let key_input = key_input.clone();
+                            let value_input = value_input.clone();
+                            let editing_key = editing_key.clone();
+                            move |_, _, cx| {
+                                let key = key_input.read(cx).value().to_string();
+                                let value = value_input.read(cx).value().to_string();
+                                let is_half = is_half;
+                                let editing_key = editing_key.clone();
+                                let _ = weak.update(
+                                    cx,
+                                    |this: &mut PunctPanel, cx: &mut Context<PunctPanel>| {
+                                        let kind = this.edit_kind.get();
+                                        if key.is_empty() {
+                                            return;
                                         }
-                                        this.dirty_keys.remove(old);
-                                    }
-                                }
-                                this.upsert_rule(rule);
-                                cx.notify();
-                            },
-                        );
-                        true
-                    }
-                }))
+                                        let rule = match kind {
+                                            1 => PunctRule {
+                                                key: key.clone(),
+                                                commit: String::new(),
+                                                pair: value
+                                                    .split(',')
+                                                    .map(|s| s.trim().to_string())
+                                                    .filter(|s| !s.is_empty())
+                                                    .collect(),
+                                                list: Vec::new(),
+                                            },
+                                            2 => PunctRule {
+                                                key: key.clone(),
+                                                commit: String::new(),
+                                                pair: Vec::new(),
+                                                list: value
+                                                    .split(',')
+                                                    .map(|s| s.trim().to_string())
+                                                    .filter(|s| !s.is_empty())
+                                                    .collect(),
+                                            },
+                                            _ => PunctRule {
+                                                key: key.clone(),
+                                                commit: value,
+                                                pair: Vec::new(),
+                                                list: Vec::new(),
+                                            },
+                                        };
+                                        // 编辑时若改了键名，先移除旧规则
+                                        if let Some(old) = &editing_key {
+                                            if old != &key {
+                                                if is_half {
+                                                    this.half.retain(|r| &r.key != old);
+                                                } else {
+                                                    this.full.retain(|r| &r.key != old);
+                                                }
+                                                this.dirty_keys.remove(old);
+                                            }
+                                        }
+                                        this.upsert_rule(rule);
+                                        cx.notify();
+                                    },
+                                );
+                                true
+                            }
+                        }),
+                )
         });
     }
 }

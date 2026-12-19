@@ -161,6 +161,7 @@ impl SyncPage {
                 .confirm()
                 .button_props(
                     DialogButtonProps::default()
+                        .cancel_text("取消")
                         .ok_text("保存")
                         .on_ok({
                             let weak = weak.clone();

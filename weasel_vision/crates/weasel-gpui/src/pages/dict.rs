@@ -261,47 +261,52 @@ impl DictPage {
                         .child(Input::new(&freq_input)),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("添加").on_ok({
-                    let weak = weak.clone();
-                    let word_input = word_input.clone();
-                    let code_input = code_input.clone();
-                    let freq_input = freq_input.clone();
-                    let dict_id = dict_id.clone();
-                    move |_, window, cx| {
-                        let word = word_input.read(cx).value().trim().to_string();
-                        let code = code_input.read(cx).value().trim().to_string();
-                        let freq = freq_input
-                            .read(cx)
-                            .value()
-                            .trim()
-                            .parse::<i64>()
-                            .unwrap_or(1)
-                            .max(1);
-                        let _ = weak.update(cx, |this, cx| {
-                            if word.is_empty() || code.is_empty() {
-                                return;
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("添加")
+                        .on_ok({
+                            let weak = weak.clone();
+                            let word_input = word_input.clone();
+                            let code_input = code_input.clone();
+                            let freq_input = freq_input.clone();
+                            let dict_id = dict_id.clone();
+                            move |_, window, cx| {
+                                let word = word_input.read(cx).value().trim().to_string();
+                                let code = code_input.read(cx).value().trim().to_string();
+                                let freq = freq_input
+                                    .read(cx)
+                                    .value()
+                                    .trim()
+                                    .parse::<i64>()
+                                    .unwrap_or(1)
+                                    .max(1);
+                                let _ = weak.update(cx, |this, cx| {
+                                    if word.is_empty() || code.is_empty() {
+                                        return;
+                                    }
+                                    if dict::add_dict_entry(
+                                        dict_id.clone(),
+                                        rime_core::service::dict::NewDictEntry {
+                                            word,
+                                            code,
+                                            frequency: freq,
+                                        },
+                                    )
+                                    .is_ok()
+                                    {
+                                        let selected = this.selected.clone();
+                                        this.load_entries(selected, cx);
+                                        this.reload_dicts(cx);
+                                        window.push_notification("词条已添加", cx);
+                                    } else {
+                                        window.push_notification("添加词条失败", cx);
+                                    }
+                                });
+                                true
                             }
-                            if dict::add_dict_entry(
-                                dict_id.clone(),
-                                rime_core::service::dict::NewDictEntry {
-                                    word,
-                                    code,
-                                    frequency: freq,
-                                },
-                            )
-                            .is_ok()
-                            {
-                                let selected = this.selected.clone();
-                                this.load_entries(selected, cx);
-                                this.reload_dicts(cx);
-                                window.push_notification("词条已添加", cx);
-                            } else {
-                                window.push_notification("添加词条失败", cx);
-                            }
-                        });
-                        true
-                    }
-                }))
+                        }),
+                )
         });
     }
 
@@ -329,38 +334,44 @@ impl DictPage {
                     ),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("删除").on_ok({
-                    let weak = weak.clone();
-                    let threshold_input = threshold_input.clone();
-                    let dict_id = dict_id.clone();
-                    move |_, window, cx| {
-                        let threshold = threshold_input
-                            .read(cx)
-                            .value()
-                            .trim()
-                            .parse::<i64>()
-                            .unwrap_or(0)
-                            .max(1);
-                        let _ =
-                            weak.update(cx, |this, cx| {
-                                match dict::batch_delete_low_frequency(dict_id.clone(), threshold) {
-                                    Ok(n) => {
-                                        window.push_notification(
-                                            format!("已删除 {} 条低频词条", n),
-                                            cx,
-                                        );
-                                        let selected = this.selected.clone();
-                                        this.load_entries(selected, cx);
-                                        this.reload_dicts(cx);
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("删除")
+                        .on_ok({
+                            let weak = weak.clone();
+                            let threshold_input = threshold_input.clone();
+                            let dict_id = dict_id.clone();
+                            move |_, window, cx| {
+                                let threshold = threshold_input
+                                    .read(cx)
+                                    .value()
+                                    .trim()
+                                    .parse::<i64>()
+                                    .unwrap_or(0)
+                                    .max(1);
+                                let _ = weak.update(cx, |this, cx| {
+                                    match dict::batch_delete_low_frequency(
+                                        dict_id.clone(),
+                                        threshold,
+                                    ) {
+                                        Ok(n) => {
+                                            window.push_notification(
+                                                format!("已删除 {} 条低频词条", n),
+                                                cx,
+                                            );
+                                            let selected = this.selected.clone();
+                                            this.load_entries(selected, cx);
+                                            this.reload_dicts(cx);
+                                        }
+                                        Err(e) => window
+                                            .push_notification(format!("批量删除失败：{}", e), cx),
                                     }
-                                    Err(e) => {
-                                        window.push_notification(format!("批量删除失败：{}", e), cx)
-                                    }
-                                }
-                            });
-                        true
-                    }
-                }))
+                                });
+                                true
+                            }
+                        }),
+                )
         });
     }
 

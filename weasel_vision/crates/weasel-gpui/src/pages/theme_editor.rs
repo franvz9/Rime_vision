@@ -726,24 +726,29 @@ impl ThemePage {
                         ),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
-                    let weak = weak.clone();
-                    let name_input = name_input.clone();
-                    let author_input = author_input.clone();
-                    let pickers = pickers.clone();
-                    move |_, window, cx| {
-                        weak.update(cx, |this, cx| {
-                            this.submit_scheme_edit(
-                                &name_input,
-                                &author_input,
-                                &pickers,
-                                window,
-                                cx,
-                            )
-                        })
-                        .unwrap_or(true)
-                    }
-                }))
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("保存")
+                        .on_ok({
+                            let weak = weak.clone();
+                            let name_input = name_input.clone();
+                            let author_input = author_input.clone();
+                            let pickers = pickers.clone();
+                            move |_, window, cx| {
+                                weak.update(cx, |this, cx| {
+                                    this.submit_scheme_edit(
+                                        &name_input,
+                                        &author_input,
+                                        &pickers,
+                                        window,
+                                        cx,
+                                    )
+                                })
+                                .unwrap_or(true)
+                            }
+                        }),
+                )
         });
     }
 

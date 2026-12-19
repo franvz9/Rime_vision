@@ -191,7 +191,7 @@ impl BackupPage {
                 )
                 .confirm()
                 .button_props(
-                    DialogButtonProps::default().ok_text("创建").on_ok({
+                    DialogButtonProps::default().cancel_text("取消").ok_text("创建").on_ok({
                         let weak = weak.clone();
                         move |_, window, cx| {
                             let _ = weak.update(cx, |this, cx| {
@@ -284,15 +284,20 @@ impl BackupPage {
                         ))),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("确认恢复").on_ok({
-                    let weak = weak.clone();
-                    move |_, window, cx| {
-                        let _ = weak.update(cx, |this, cx| {
-                            this.do_restore(window, cx);
-                        });
-                        true
-                    }
-                }))
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("确认恢复")
+                        .on_ok({
+                            let weak = weak.clone();
+                            move |_, window, cx| {
+                                let _ = weak.update(cx, |this, cx| {
+                                    this.do_restore(window, cx);
+                                });
+                                true
+                            }
+                        }),
+                )
         });
     }
 
@@ -385,7 +390,11 @@ impl BackupPage {
                                 ),
                         ),
                 )
-                .button_props(DialogButtonProps::default().ok_text("关闭"))
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("关闭"),
+                )
         });
     }
 

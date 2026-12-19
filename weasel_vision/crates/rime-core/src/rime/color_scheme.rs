@@ -181,7 +181,9 @@ impl RimeColorScheme {
         scheme.candidate_text_color = parse_color(dict, "candidate_text_color");
         scheme.hilited_candidate_text_color = parse_color(dict, "hilited_candidate_text_color");
         scheme.candidate_label_color = parse_color(dict, "label_color");
-        scheme.hilited_candidate_label_color = parse_color(dict, "hilited_candidate_label_color");
+        // Weasel 系主题（如 apple-mist）用 hilited_label_color 别名，Squirrel 同样识别
+        scheme.hilited_candidate_label_color = parse_color(dict, "hilited_candidate_label_color")
+            .or_else(|| parse_color(dict, "hilited_label_color"));
         scheme.comment_text_color = parse_color(dict, "comment_text_color");
         scheme.hilited_comment_text_color = parse_color(dict, "hilited_comment_text_color");
         scheme.preedit_back_color = parse_color(dict, "preedit_back_color");
@@ -395,6 +397,41 @@ fn insert_opt_string(dict: &mut serde_yaml::Mapping, key: &str, val: Option<&str
         dict.insert(
             serde_yaml::Value::String(key.into()),
             serde_yaml::Value::String(v.into()),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_dict_reads_weasel_label_alias() {
+        let dict: serde_yaml::Value =
+            serde_yaml::from_str("hilited_label_color: 9016706\nlabel_color: '0xB1A9A2'\n")
+                .unwrap();
+        let dict = dict.as_mapping().unwrap();
+        let scheme = RimeColorScheme::from_dict("demo".into(), dict);
+        // Weasel 别名 hilited_label_color 应回退命中，不再丢失为 None
+        assert_eq!(
+            scheme.hilited_candidate_label_color.unwrap().to_hex(),
+            "0x899582"
+        );
+        assert_eq!(scheme.candidate_label_color.unwrap().to_hex(), "0xB1A9A2");
+    }
+
+    #[test]
+    fn from_dict_prefers_candidate_label_key() {
+        let dict: serde_yaml::Value = serde_yaml::from_str(
+            "hilited_candidate_label_color: '0xEFEFEF'\nhilited_label_color: 9016706\n",
+        )
+        .unwrap();
+        let dict = dict.as_mapping().unwrap();
+        let scheme = RimeColorScheme::from_dict("demo".into(), dict);
+        // 标准键优先于别名
+        assert_eq!(
+            scheme.hilited_candidate_label_color.unwrap().to_hex(),
+            "0xEFEFEF"
         );
     }
 }

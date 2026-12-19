@@ -205,36 +205,42 @@ impl KeybindingPanel {
                         ),
                 )
                 .confirm()
-                .button_props(DialogButtonProps::default().ok_text("保存").on_ok({
-                    let weak = weak.clone();
-                    let (when_select, accept_input) = (when_select.clone(), accept_input.clone());
-                    let (send_select, toggle_select, select_select) = (
-                        send_select.clone(),
-                        toggle_select.clone(),
-                        select_select.clone(),
-                    );
-                    move |_, _, cx| {
-                        let _ = weak.update(cx, |this, cx| {
-                            let binding = KeyBinding {
-                                when: select_value(&when_select, WHEN_OPTIONS, cx),
-                                accept: accept_input.read(cx).value().trim().to_string(),
-                                send: select_value(&send_select, SEND_OPTIONS, cx),
-                                toggle: select_value(&toggle_select, TOGGLE_OPTIONS, cx),
-                                select: select_value(&select_select, SELECT_OPTIONS, cx),
-                            };
-                            match ix {
-                                Some(i) => {
-                                    if let Some(slot) = this.bindings.get_mut(i) {
-                                        *slot = binding;
+                .button_props(
+                    DialogButtonProps::default()
+                        .cancel_text("取消")
+                        .ok_text("保存")
+                        .on_ok({
+                            let weak = weak.clone();
+                            let (when_select, accept_input) =
+                                (when_select.clone(), accept_input.clone());
+                            let (send_select, toggle_select, select_select) = (
+                                send_select.clone(),
+                                toggle_select.clone(),
+                                select_select.clone(),
+                            );
+                            move |_, _, cx| {
+                                let _ = weak.update(cx, |this, cx| {
+                                    let binding = KeyBinding {
+                                        when: select_value(&when_select, WHEN_OPTIONS, cx),
+                                        accept: accept_input.read(cx).value().trim().to_string(),
+                                        send: select_value(&send_select, SEND_OPTIONS, cx),
+                                        toggle: select_value(&toggle_select, TOGGLE_OPTIONS, cx),
+                                        select: select_value(&select_select, SELECT_OPTIONS, cx),
+                                    };
+                                    match ix {
+                                        Some(i) => {
+                                            if let Some(slot) = this.bindings.get_mut(i) {
+                                                *slot = binding;
+                                            }
+                                        }
+                                        None => this.bindings.push(binding),
                                     }
-                                }
-                                None => this.bindings.push(binding),
+                                    cx.notify();
+                                });
+                                true
                             }
-                            cx.notify();
-                        });
-                        true
-                    }
-                }))
+                        }),
+                )
         });
     }
 }
