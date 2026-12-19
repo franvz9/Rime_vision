@@ -1,6 +1,6 @@
 [package]
 name = "weasel-gpui"
-version = "0.5.0"
+version = "0.6.0"
 description = "WeaselVision GPUI 前端（Rime 配置工具原生 UI）"
 authors = ["franvz9"]
 edition = "2021"
@@ -14,7 +14,7 @@ path = "src/main.rs"
 [package.metadata.packager]
 name = "WeaselVision"
 product-name = "WeaselVision"
-version = "0.5.0"
+version = "0.6.0"
 identifier = "com.rime.weasel-vision"
 icons = ["../../assets/icons/icon.ico"]
 out-dir = "bundle"

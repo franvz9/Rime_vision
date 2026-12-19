@@ -1,15 +1,15 @@
 # RimeVision
 
-Rime 输入法可视化配置工具。当前版本 **WeaselVision**（v0.5.0 起）为 GPUI Rust 原生应用，此前的 Tauri + Vue 版与 Swift 版均已移除。
+Rime 输入法可视化配置工具。当前版本 **WeaselVision**（v0.6.0 起）为 GPUI Rust 原生应用，此前的 Tauri + Vue 版与 Swift 版均已移除。
 
 ## 平台支持
 
 | 平台 | 架构 | 文件 |
 |------|------|------|
-| macOS | Apple Silicon (arm64) | `WeaselVision_0.5.0_arm64.dmg` |
-| macOS | Intel (x64) | `WeaselVision_0.5.0_x64.dmg` |
-| Windows | ARM64 | `WeaselVision_0.5.0_Windows_arm64.zip` |
-| Windows | x64 | `WeaselVision_0.5.0_Windows_x64.zip` |
+| macOS | Apple Silicon (arm64) | `WeaselVision_0.6.0_arm64.dmg` |
+| macOS | Intel (x64) | `WeaselVision_0.6.0_x64.dmg` |
+| Windows | ARM64 | `WeaselVision_0.6.0_Windows_arm64.zip` |
+| Windows | x64 | `WeaselVision_0.6.0_Windows_x64.zip` |
 
 ## 安装与使用
 
@@ -29,7 +29,7 @@ sudo xattr -rd com.apple.quarantine /Applications/WeaselVision.app
 
 #### Windows 安装
 
-解压 `WeaselVision_0.5.0_Windows_<架构>.zip`，直接运行其中的 `weasel-gpui.exe`（便携版，无需安装）。
+解压 `WeaselVision_0.6.0_Windows_<架构>.zip`，直接运行其中的 `weasel-gpui.exe`（便携版，无需安装）。
 
 #### 部署说明
 
