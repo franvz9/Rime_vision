@@ -18,6 +18,7 @@ parking_lot = "0.12"
 open = "5"
 thiserror = "2"
 ts-rs = "10"
+unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

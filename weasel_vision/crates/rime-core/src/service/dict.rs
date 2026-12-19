@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::rime::{backup::write_atomic, config::RimeConfig, error::RimeError};
 
@@ -189,6 +190,70 @@ pub fn list_user_dictionaries() -> Result<Vec<UserDictInfo>, RimeError> {
     Ok(result)
 }
 
+/// 归一化检索文本：小写 + NFD 分解后剥离组合附加符号（声调等），
+/// 使 "biao qing" 能命中带调拼音编码 "biǎo qíng"。
+fn normalize_query_text(s: &str) -> String {
+    s.to_lowercase()
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
+}
+
+fn is_combining_mark(c: char) -> bool {
+    // NFD 分解后，附加符号落在组合变音符区段（U+0300..=U+036F）
+    ('\u{0300}'..='\u{036F}').contains(&c)
+}
+
+/// 词条检索匹配器：同时匹配词条文字与编码（含去声调及忽略拼音音节空格）。
+/// 注：Rime `.userdb.txt` 实际列顺序为 `code\tword\t...`，`DictEntry` 两列均参与完整匹配。
+struct EntryQueryMatcher {
+    raw_lower: String,
+    normalized: String,
+    compact: String,
+}
+
+impl EntryQueryMatcher {
+    fn new(query: &str) -> Option<Self> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let raw_lower = trimmed.to_lowercase();
+        let normalized = normalize_query_text(&raw_lower);
+        let compact: String = normalized.chars().filter(|c| !c.is_whitespace()).collect();
+        Some(Self {
+            raw_lower,
+            normalized,
+            compact,
+        })
+    }
+
+    fn matches(&self, entry: &DictEntry) -> bool {
+        self.matches_field(&entry.word) || self.matches_field(&entry.code)
+    }
+
+    fn matches_field(&self, field: &str) -> bool {
+        let lower = field.to_lowercase();
+        if lower.contains(&self.raw_lower) {
+            return true;
+        }
+        if self.normalized.is_empty() {
+            return false;
+        }
+        let norm = normalize_query_text(&lower);
+        if norm.contains(&self.normalized) {
+            return true;
+        }
+        if !self.compact.is_empty() && !self.normalized.chars().any(char::is_whitespace) {
+            let field_compact: String = norm.chars().filter(|c| !c.is_whitespace()).collect();
+            if field_compact.contains(&self.compact) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 pub fn load_user_dict_entries(
     dict_id: String,
     page: usize,
@@ -218,10 +283,8 @@ pub fn load_user_dict_entries(
         .filter_map(parse_snapshot_line)
         .collect();
 
-    if let Some(ref query) = search {
-        let q = query.to_lowercase();
-        entries
-            .retain(|e| e.word.to_lowercase().contains(&q) || e.code.to_lowercase().contains(&q));
+    if let Some(matcher) = search.as_deref().and_then(EntryQueryMatcher::new) {
+        entries.retain(|e| matcher.matches(e));
     }
 
     let total = entries.len();
@@ -1020,4 +1083,72 @@ pub fn apply_modified_snapshot(dict_id: String, file_name: String) -> Result<(),
     crate::rime::deployer::deploy()?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_strips_tone_marks_and_lowercases() {
+        assert_eq!(normalize_query_text("biǎo qíng"), "biao qing");
+        assert_eq!(normalize_query_text("Biǎo Qíng"), "biao qing");
+        assert_eq!(normalize_query_text("biao qing"), "biao qing");
+        // 中文不受影响
+        assert_eq!(normalize_query_text("表情"), "表情");
+    }
+
+    #[test]
+    fn search_matches_toneless_pinyin_and_word() {
+        // 同时覆盖真实 Rime 快照列序（第一列带调拼音、第二列中文词条）及反向列序
+        let entries = [
+            DictEntry {
+                word: "biǎo qíng ".into(),
+                code: "表情".into(),
+                frequency: 2,
+                commit_count: 2,
+                last_used: String::new(),
+            },
+            DictEntry {
+                word: "表示".into(),
+                code: "biǎo shì".into(),
+                frequency: 9,
+                commit_count: 9,
+                last_used: String::new(),
+            },
+            DictEntry {
+                word: "英文单词".into(),
+                code: "hello".into(),
+                frequency: 1,
+                commit_count: 1,
+                last_used: String::new(),
+            },
+        ];
+
+        let filter = |search: &str| -> Vec<&DictEntry> {
+            match EntryQueryMatcher::new(search) {
+                Some(m) => entries.iter().filter(|e| m.matches(e)).collect(),
+                None => entries.iter().collect(),
+            }
+        };
+
+        // 无调拼音（带空格 & 连写）命中第一列带调编码
+        assert_eq!(filter("biao qing").len(), 1);
+        assert_eq!(filter("biao qing")[0].code, "表情");
+        assert_eq!(filter("biaoqing").len(), 1);
+        assert_eq!(filter("biaoqing")[0].code, "表情");
+        // 带调拼音原样命中
+        assert_eq!(filter("biǎo qíng").len(), 1);
+        // 中文词条命中（无论位于 word 还是 code 列）
+        assert_eq!(filter("表情").len(), 1);
+        assert_eq!(filter("表示").len(), 1);
+        // 前后空格自动忽略
+        assert_eq!(filter("  表情  ").len(), 1);
+        // 空白搜索返回全部
+        assert_eq!(filter("   ").len(), 3);
+        // 编码英文子串命中
+        assert_eq!(filter("hel").len(), 1);
+        // 无命中
+        assert!(filter("zzz").is_empty());
+    }
 }

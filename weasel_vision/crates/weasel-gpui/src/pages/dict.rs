@@ -52,12 +52,14 @@ pub struct DictPage {
     sort_select: Entity<SelectState<Vec<String>>>,
     editing: Option<(String, String, Entity<InputState>)>, // (word, code, freq input)
     snapshots: Vec<SnapshotInfo>,
-    _search_sub: Option<Subscription>,
+    /// 后台加载代计数：仅应用最新一次请求的结果，丢弃过期返回。
+    load_gen: usize,
+    _subs: Vec<Subscription>,
 }
 
 impl DictPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索编码或文字"));
+        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索词条文字或编码…"));
         let sort_labels: Vec<String> = SORT_OPTIONS.iter().map(|(_, l)| l.to_string()).collect();
         let sort_select: Entity<SelectState<Vec<String>>> = cx
             .new(|cx| SelectState::new(sort_labels, Some(IndexPath::default().row(0)), window, cx));
@@ -76,20 +78,23 @@ impl DictPage {
             sort_select: sort_select.clone(),
             editing: None,
             snapshots: Vec::new(),
-            _search_sub: None,
+            load_gen: 0,
+            _subs: Vec::new(),
         };
         let input = this.search_input.clone();
-        this._search_sub =
-            Some(
-                cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| {
-                    if let InputEvent::Change = ev {
-                        this.search = input.read(cx).value().to_string();
-                        this.page = 0;
-                        let selected = this.selected.clone();
-                        this.load_entries(selected, cx);
+        let search_sub =
+            cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                    let next = input.read(cx).value().to_string();
+                    if matches!(ev, InputEvent::Change) && next == this.search {
+                        return;
                     }
-                }),
-            );
+                    this.search = next;
+                    this.page = 0;
+                    let selected = this.selected.clone();
+                    this.load_entries(selected, cx);
+                }
+            });
         let sort_sub = cx.subscribe_in(
             &sort_select.clone(),
             window,
@@ -104,7 +109,8 @@ impl DictPage {
                 }
             },
         );
-        this._search_sub = Some(sort_sub);
+        this._subs.push(search_sub);
+        this._subs.push(sort_sub);
         this.reload_dicts(cx);
         this
     }
@@ -114,23 +120,42 @@ impl DictPage {
         cx.notify();
     }
 
+    /// 词条加载放后台线程：快照 3 万行级，逐键同步解析会卡 UI。
+    /// 代计数保证只有最新一次请求的结果被应用（快速连打/切词典不乱序）。
     fn load_entries(&mut self, dict_id: Option<String>, cx: &mut Context<Self>) {
         let Some(dict_id) = dict_id else { return };
-        match dict::load_user_dict_entries(
-            dict_id,
-            self.page,
-            self.per_page,
-            self.sort_by.clone(),
-            (!self.search.is_empty()).then_some(self.search.clone()),
-        ) {
-            Ok(r) => {
-                self.entries = r.entries;
-                self.total = r.total;
-                self.total_frequency = r.total_frequency;
-            }
-            Err(e) => eprintln!("Warning: load entries failed: {}", e),
-        }
-        cx.notify();
+        self.load_gen += 1;
+        let gen = self.load_gen;
+        let page = self.page;
+        let per_page = self.per_page;
+        let sort_by = self.sort_by.clone();
+        let search = {
+            let trimmed = self.search.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        };
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    dict::load_user_dict_entries(dict_id, page, per_page, sort_by, search)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.load_gen != gen {
+                    return;
+                }
+                match result {
+                    Ok(r) => {
+                        this.entries = r.entries;
+                        this.total = r.total;
+                        this.total_frequency = r.total_frequency;
+                    }
+                    Err(e) => eprintln!("Warning: load entries failed: {}", e),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn select_dict(&mut self, dict_id: String, cx: &mut Context<Self>) {
@@ -159,6 +184,15 @@ impl DictPage {
     fn set_sort(&mut self, key: String, cx: &mut Context<Self>) {
         self.sort_by = key;
         self.page = 0;
+        let selected = self.selected.clone();
+        self.load_entries(selected, cx);
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.clear();
+        self.page = 0;
+        self.search_input
+            .update(cx, |st, cx| st.set_value("", window, cx));
         let selected = self.selected.clone();
         self.load_entries(selected, cx);
     }
@@ -570,29 +604,75 @@ impl DictPage {
         let warning_bg = cx_theme.warning;
         let warning_fg = cx_theme.warning_foreground;
 
-        // Tab 条
+        // 顶栏：左侧 Tab 条，右侧放词典级操作按钮（为下方搜索框留出充足宽度）
         let tabs = h_flex()
+            .flex_none()
+            .justify_between()
+            .items_center()
             .gap_2()
             .child(
-                Button::new("dict-tab-entries")
-                    .when(self.tab_entries, |el| el.primary())
-                    .when(!self.tab_entries, |el| el.ghost())
-                    .label("词条")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.tab_entries = true;
-                        cx.notify();
-                    })),
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("dict-tab-entries")
+                            .when(self.tab_entries, |el| el.primary())
+                            .when(!self.tab_entries, |el| el.ghost())
+                            .label("词条")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.tab_entries = true;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("dict-tab-snapshots")
+                            .when(!self.tab_entries, |el| el.primary())
+                            .when(self.tab_entries, |el| el.ghost())
+                            .label("快照")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.tab_entries = false;
+                                cx.notify();
+                            })),
+                    ),
             )
-            .child(
-                Button::new("dict-tab-snapshots")
-                    .when(!self.tab_entries, |el| el.primary())
-                    .when(self.tab_entries, |el| el.ghost())
-                    .label("快照")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.tab_entries = false;
-                        cx.notify();
-                    })),
-            );
+            .when(self.tab_entries && self.selected.is_some(), |el| {
+                el.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            Button::new("dict-add")
+                                .primary()
+                                .label("+ 新增词条")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_add_dialog(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("dict-lowfreq")
+                                .outline()
+                                .label("批量删低频")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_threshold_dialog(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("dict-export")
+                                .outline()
+                                .label("导出码表")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.export_dict(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("dict-clear")
+                                .danger()
+                                .label("清空词典")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_clear_confirm(window, cx);
+                                })),
+                        ),
+                )
+            });
 
         let Some(dict_id) = self.selected.clone() else {
             return v_flex()
@@ -614,47 +694,26 @@ impl DictPage {
         } else {
             self.total.div_ceil(self.per_page) - 1
         };
+        let has_search = !self.search.trim().is_empty();
 
         let body: AnyElement = if self.tab_entries {
-            // 词条工具条（S2：此前构建后从未挂进渲染树，新增/导出/清空均不可达）
+            // 搜索与排序栏（独占一行，保证搜索框不被挤压）
             let toolbar = h_flex()
                 .flex_none()
                 .gap_2()
                 .items_center()
-                .child(Input::new(&self.search_input).w(px(200.)))
-                .child(Select::new(&self.sort_select).w(px(120.)))
-                .child(
-                    Button::new("dict-add")
-                        .primary()
-                        .label("+ 新增词条")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_add_dialog(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("dict-lowfreq")
-                        .outline()
-                        .label("批量删低频")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_threshold_dialog(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("dict-export")
-                        .outline()
-                        .label("导出码表")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.export_dict(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("dict-clear")
-                        .danger()
-                        .label("清空词典")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_clear_confirm(window, cx);
-                        })),
-                );
+                .child(Input::new(&self.search_input).flex_1().min_w(px(200.)))
+                .when(has_search, |el| {
+                    el.child(
+                        Button::new("dict-search-clear")
+                            .ghost()
+                            .label("清除")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.clear_search(window, cx);
+                            })),
+                    )
+                })
+                .child(Select::new(&self.sort_select).w(px(120.)).flex_shrink_0());
 
             // 词条表头
             let header = h_flex()
@@ -792,9 +851,13 @@ impl DictPage {
                                 .child(header)
                                 .child(div().children(rows))
                                 .when(self.entries.is_empty(), |el| {
-                                    el.child(
-                                        div().p_3().text_sm().text_color(muted).child("无词条数据"),
-                                    )
+                                    el.child(div().p_3().text_sm().text_color(muted).child(
+                                        if has_search {
+                                            "未找到匹配词条"
+                                        } else {
+                                            "无词条数据"
+                                        },
+                                    ))
                                 }),
                         ),
                 )
@@ -830,10 +893,11 @@ impl DictPage {
                                         })),
                                 ),
                         )
-                        .child(div().text_xs().text_color(muted).child(format!(
-                            "共 {} 词条 · 总词频 {}",
-                            self.total, self.total_frequency
-                        ))),
+                        .child(div().text_xs().text_color(muted).child(if has_search {
+                            format!("匹配 {} 词条 · 总词频 {}", self.total, self.total_frequency)
+                        } else {
+                            format!("共 {} 词条 · 总词频 {}", self.total, self.total_frequency)
+                        })),
                 )
                 .into_any_element()
         } else {
