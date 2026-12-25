@@ -96,7 +96,7 @@ cargo build --release -p weasel-gpui  # 生产构建
 
 双许可（Dual License），使用者任选其一：
 
-- **MITNC-1.0**（MIT + NO CLAUDE）：宽松许可，但排除 Anthropic / Claude 用于训练、微调、评估等用途
+- **MITNC-1.1**（MIT + No Capture）：宽松许可，但排除"非对称限制 AI 研究"或"非对称 VIP 门槛"的基础模型训练实体（含关联组）抓取、训练、微调、蒸馏、评估本作品
 - **GPL-3.0**：GNU 通用公共许可证 v3.0
 
-全文见 [`LICENSE`](LICENSE)（含 MITNC-1.0 全文与双许可声明）与 [`LICENSE-GPL`](LICENSE-GPL)（GPL-3.0 全文）。
+全文见 [`LICENSE`](LICENSE)（含 MITNC-1.1 全文与双许可声明）与 [`LICENSE-GPL`](LICENSE-GPL)（GPL-3.0 全文）。
